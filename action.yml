@@ -1,0 +1,103 @@
+name: AgentCaliper Release Check
+description: Offline contract diffing for MCP tools, SEP-2640 skills, A2A cards, and x402 terms, plus Official MCP Registry drift checks.
+author: Public Park Bench
+branding:
+  icon: shield
+  color: orange
+
+inputs:
+  mode:
+    description: "Check mode: 'audit' (offline capture vs baseline), 'dependency' (Official MCP Registry change check), or 'profile' (longitudinal stability profile)."
+    required: false
+    default: dependency
+  dependency:
+    description: "Exact qualified MCP Registry name (required when mode=dependency or mode=profile)."
+    required: false
+  since-version:
+    description: "Last known-good version to compare from (optional for mode=dependency)."
+    required: false
+  since:
+    description: "ISO-8601 timestamp from your last successful check (optional for mode=dependency)."
+    required: false
+  protocol:
+    description: "Protocol for mode=audit: mcp, skills, a2a, or x402."
+    required: false
+    default: mcp
+  capture:
+    description: "Path to candidate capture file (required when mode=audit)."
+    required: false
+  baseline:
+    description: "Path to known-good baseline.json file (optional for mode=audit)."
+    required: false
+  max-tokens:
+    description: "Maximum allowed compact token count (optional for mode=audit)."
+    required: false
+  fail-on-change:
+    description: "Fail the workflow if any tracked change is observed."
+    required: false
+    default: "false"
+  fail-on-breaking:
+    description: "Fail the workflow if breaking changes are observed (mode=dependency)."
+    required: false
+    default: "true"
+  comment-pr:
+    description: "Post a pull request comment (requires pull-requests: write and GITHUB_TOKEN)."
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Run AgentCaliper check
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        MODE: ${{ inputs.mode }}
+        DEPENDENCY: ${{ inputs.dependency }}
+        SINCE_VERSION: ${{ inputs.since-version }}
+        SINCE: ${{ inputs.since }}
+        PROTOCOL: ${{ inputs.protocol }}
+        CAPTURE: ${{ inputs.capture }}
+        BASELINE: ${{ inputs.baseline }}
+        MAX_TOKENS: ${{ inputs.max-tokens }}
+        FAIL_ON_CHANGE: ${{ inputs.fail-on-change }}
+        FAIL_ON_BREAKING: ${{ inputs.fail-on-breaking }}
+      run: |
+        set +e
+        CLI="$ACTION_PATH/dist/agentcaliper-check.mjs"
+        if [ "$MODE" = "dependency" ]; then
+          args=(check-dependency "$DEPENDENCY" --markdown)
+          [ -n "$SINCE_VERSION" ] && args+=(--since-version "$SINCE_VERSION")
+          [ -n "$SINCE" ] && args+=(--since "$SINCE")
+          [ "$FAIL_ON_BREAKING" = "true" ] && args+=(--fail-on-breaking)
+          [ "$FAIL_ON_CHANGE" = "true" ] && args+=(--fail-on-change)
+        elif [ "$MODE" = "profile" ]; then
+          args=(profile "$DEPENDENCY" --markdown)
+        else
+          args=(audit "$PROTOCOL" "$CAPTURE" --markdown)
+          [ -n "$BASELINE" ] && args+=(--baseline "$BASELINE")
+          [ -n "$MAX_TOKENS" ] && args+=(--max-tokens "$MAX_TOKENS")
+          [ "$FAIL_ON_CHANGE" = "true" ] && args+=(--fail-on-change)
+        fi
+        node "$CLI" "${args[@]}" > "$RUNNER_TEMP/agentcaliper-report.md"
+        code=$?
+        cat "$RUNNER_TEMP/agentcaliper-report.md" | tee -a "$GITHUB_STEP_SUMMARY"
+        echo "EXIT_CODE=$code" >> "$GITHUB_ENV"
+        exit 0
+
+    - name: Comment on pull request
+      if: inputs.comment-pr == 'true' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: |
+        gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/agentcaliper-report.md"
+
+    - name: Enforce exit status
+      shell: bash
+      run: exit "$EXIT_CODE"
