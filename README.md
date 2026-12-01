@@ -8,7 +8,7 @@ Deterministic CI release governance for **MCP `tools/list`**, **SEP-2640 Skills 
 ## Audit a local MCP / Skills / A2A / x402 capture against a baseline
 
 ```yaml
-- uses: sonoflin/agentcaliper-action@v0.6.0
+- uses: publicparkbench/agentcaliper-action@v0.6.0
   with:
     mode: audit
     protocol: mcp
@@ -21,7 +21,7 @@ Deterministic CI release governance for **MCP `tools/list`**, **SEP-2640 Skills 
 ## Check an upstream Official MCP Registry dependency
 
 ```yaml
-- uses: sonoflin/agentcaliper-action@v0.6.0
+- uses: publicparkbench/agentcaliper-action@v0.6.0
   with:
     mode: dependency
     dependency: dev.agentcaliper/registry-evidence
@@ -32,7 +32,7 @@ Deterministic CI release governance for **MCP `tools/list`**, **SEP-2640 Skills 
 ## Inspect a server's longitudinal stability profile
 
 ```yaml
-- uses: sonoflin/agentcaliper-action@v0.6.0
+- uses: publicparkbench/agentcaliper-action@v0.6.0
   with:
     mode: profile
     dependency: dev.agentcaliper/registry-evidence
